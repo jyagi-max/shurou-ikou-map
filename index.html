@@ -57,10 +57,10 @@
       const infoWindow = new InfoWindow();
       try {
         const layer = map.getDatasetFeatureLayer(DATASET_ID);
-        layer.style = () => ({
+        layer.style = {
           fillColor: '#e8710a', fillOpacity: 1,
           strokeColor: '#ffffff', strokeWeight: 1.5, pointRadius: 6
-        });
+        };
         layer.addListener('click', (e) => {
           const f = e.features[0];
           const at = (f && f.datasetAttributes) || {};
