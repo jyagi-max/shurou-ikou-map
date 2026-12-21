@@ -7,12 +7,13 @@
 <style>
   html, body { height: 100%; margin: 0; font-family: sans-serif; }
   #bar { padding: 8px 12px; background: #0b5394; color: #fff; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  #bar select, #bar input { font-size: 14px; padding: 4px 6px; border-radius: 4px; border: none; }
+  #bar select { font-size: 14px; padding: 4px 6px; border-radius: 4px; border: none; }
   #map { height: calc(100% - 49px); width: 100%; background: #eef3f7; }
   #err { display: none; margin: 10px; padding: 10px; background: #fdecea; color: #7a1f1f; border: 1px solid #e0a3a3; border-radius: 6px; font-size: 13px; white-space: pre-wrap; }
   .iw { font-size: 13px; line-height: 1.6; max-width: 260px; }
   .iw b { font-size: 14px; }
   .iw a { color: #0b5394; }
+  .iw-name { font-size: 13px; font-weight: bold; padding: 2px 4px; }
 </style>
 </head>
 <body>
@@ -25,9 +26,8 @@
 </div>
 <div id="err"></div>
 <div id="map"></div>
+<script src="data.js"></script>
 <script>
-  const DATASET_ID = 'c039d2be-d8a3-40b6-8d82-3507962f1740';
-  const MAP_ID = '9fa4bd6075e8b5cad77785a2';
   const errBox = document.getElementById('err');
   function showErr(msg) { errBox.style.display = 'block'; errBox.textContent += msg + '\n'; }
   window.addEventListener('error', (e) => { showErr('JS error: ' + (e.message || e.type)); });
@@ -38,54 +38,79 @@
   const sel = document.getElementById('pref');
   PREFS.forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = p; sel.appendChild(o); });
 
-  let map = null;
-  sel.addEventListener('change', () => {
-    if (!map) return;
+  let map = null, markers = [], hoverWindow = null, infoWindow = null;
+  const GREEN_PIN = {
+    path: 0, // google.maps.SymbolPath.CIRCLE
+    scale: 7,
+    fillColor: '#2e9e4f', fillOpacity: 0.95,
+    strokeColor: '#ffffff', strokeWeight: 1.5
+  };
+
+  function buildMarkers() {
+    markers = window.OFFICES.map((o) => {
+      const m = new google.maps.Marker({
+        position: { lat: o.lat, lng: o.lng },
+        icon: GREEN_PIN,
+        title: o.n,
+        optimized: true
+      });
+      m.addListener('mouseover', () => {
+        hoverWindow.setContent('<div class="iw-name">' + o.n + '</div>');
+        hoverWindow.open(map, m);
+      });
+      m.addListener('mouseout', () => { hoverWindow.close(); });
+      m.addListener('click', () => {
+        let html = '<div class="iw"><b>' + o.n + '</b><br>';
+        if (o.c && o.c !== o.n) html += o.c + '<br>';
+        html += o.a + '<br>';
+        if (o.p) html += '電話: ' + o.p + '<br>';
+        if (o.cap) html += '定員: ' + o.cap + '<br>';
+        if (o.u) html += '<a href="' + o.u + '" target="_blank" rel="noopener">公式サイト</a>';
+        html += '</div>';
+        infoWindow.setContent(html);
+        infoWindow.open(map, m);
+      });
+      m._pref = PREFS.find(p => o.a.startsWith(p)) || '';
+      return m;
+    });
+  }
+
+  function applyFilter() {
     const p = sel.value;
-    if (!p) { map.setCenter({lat:37.5,lng:137.5}); map.setZoom(5); return; }
-    const c = CENTERS[p];
-    map.setCenter({lat:c[0], lng:c[1]}); map.setZoom(c[2]);
-  });
+    let shown = 0;
+    markers.forEach(m => {
+      const on = !p || m._pref === p;
+      m.setMap(on ? map : null);
+      if (on) shown++;
+    });
+    document.getElementById('count').textContent =
+      (p ? p + ' ' : '全国 ') + shown.toLocaleString() + '件（WAM NET 2026年9月末時点）';
+    if (map) {
+      if (!p) { map.setCenter({lat:37.5,lng:137.5}); map.setZoom(5); }
+      else { const c = CENTERS[p]; map.setCenter({lat:c[0], lng:c[1]}); map.setZoom(c[2]); }
+    }
+  }
+  sel.addEventListener('change', applyFilter);
 
   async function initMap() {
     try {
       const { Map, InfoWindow } = await google.maps.importLibrary('maps');
+      await google.maps.importLibrary('marker');
       map = new Map(document.getElementById('map'), {
         center: { lat: 37.5, lng: 137.5 }, zoom: 5,
-        mapId: MAP_ID, mapTypeControl: false, streetViewControl: false
+        mapTypeControl: false, streetViewControl: false
       });
-      const infoWindow = new InfoWindow();
-      try {
-        const layer = map.getDatasetFeatureLayer(DATASET_ID);
-        layer.style = {
-          fillColor: '#e8710a', fillOpacity: 1,
-          strokeColor: '#ffffff', strokeWeight: 1.5, pointRadius: 6
-        };
-        layer.addListener('click', (e) => {
-          const f = e.features[0];
-          const at = (f && f.datasetAttributes) || {};
-          const get = (k) => at[k] || '';
-          let html = '<div class="iw"><b>' + get('name') + '</b><br>';
-          if (get('corporation') && get('corporation') !== get('name')) html += get('corporation') + '<br>';
-          html += get('address') + '<br>';
-          if (get('phone')) html += '電話: ' + get('phone') + '<br>';
-          if (get('capacity')) html += '定員: ' + get('capacity') + '<br>';
-          if (get('url')) html += '<a href="' + get('url') + '" target="_blank" rel="noopener">公式サイト</a>';
-          html += '</div>';
-          infoWindow.setPosition(e.latLng);
-          infoWindow.setContent(html);
-          infoWindow.open(map);
-        });
-      } catch (err) {
-        showErr('Dataset layer error: ' + err.message);
-      }
+      hoverWindow = new InfoWindow({ disableAutoPan: true });
+      infoWindow = new InfoWindow();
+      buildMarkers();
+      applyFilter();
     } catch (err) {
       showErr('Map init error: ' + err.message);
     }
   }
 
   (g => { var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window; b = b[c] || (b[c] = {}); var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(), u = () => h || (h = new Promise(async (f, n) => { await (a = m.createElement('script')); e.set('libraries', [...r] + ''); for (k in g) e.set(k.replace(/[A-Z]/g, t => '_' + t[0].toLowerCase()), g[k]); e.set('callback', c + '.maps.' + q); a.src = 'https://maps.' + c + 'apis.com/maps/api/js?' + e; d[q] = f; a.onerror = () => h = n(Error(p + ' could not load.')); a.nonce = m.querySelector('script[nonce]')?.nonce || ''; m.head.append(a); })); d[l] ? console.warn(p + ' only loads once. Ignoring:', g) : d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n)); })({
-    key: 'AIzaSyDLQkuhmRnXHnCCz0G_-K48iN2Q_OoBOrM', v: 'beta'
+    key: 'AIzaSyDLQkuhmRnXHnCCz0G_-K48iN2Q_OoBOrM', v: 'weekly'
   });
   initMap();
 </script>
