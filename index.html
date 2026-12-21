@@ -75,7 +75,8 @@
     });
   }
 
-  function applyFilter() {
+  const HOME = { lat: 35.6971, lng: 139.7786 }; // 秋葉原・チームシャイニー（神田佐久間河岸）
+  function applyFilter(recenter) {
     const p = sel.value;
     let shown = 0;
     markers.forEach(m => {
@@ -85,25 +86,27 @@
     });
     document.getElementById('count').textContent =
       (p ? p + ' ' : '全国 ') + shown.toLocaleString() + '件（WAM NET 2026年9月末時点）';
-    if (map) {
+    if (map && recenter) {
       if (!p) { map.setCenter({lat:37.5,lng:137.5}); map.setZoom(5); }
       else { const c = CENTERS[p]; map.setCenter({lat:c[0], lng:c[1]}); map.setZoom(c[2]); }
     }
   }
-  sel.addEventListener('change', applyFilter);
+  sel.addEventListener('change', () => applyFilter(true));
 
   async function initMap() {
     try {
       const { Map, InfoWindow } = await google.maps.importLibrary('maps');
       await google.maps.importLibrary('marker');
       map = new Map(document.getElementById('map'), {
-        center: { lat: 37.5, lng: 137.5 }, zoom: 5,
-        mapTypeControl: false, streetViewControl: false
+        center: HOME, zoom: 16,
+        mapTypeControl: false, streetViewControl: false,
+        zoomControl: true,
+        zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }
       });
       hoverWindow = new InfoWindow({ disableAutoPan: true });
       infoWindow = new InfoWindow();
       buildMarkers();
-      applyFilter();
+      applyFilter(false);
     } catch (err) {
       showErr('Map init error: ' + err.message);
     }
