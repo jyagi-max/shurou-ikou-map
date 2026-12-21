@@ -75,7 +75,7 @@
     });
   }
 
-  const HOME = { lat: 35.6971, lng: 139.7786 }; // 秋葉原・チームシャイニー（神田佐久間河岸）
+  const HOME = { lat: 35.69708879, lng: 139.77867388 }; // チームシャイニー（神田佐久間河岸46-3 UFビル5、WAM NET公表座標）
   function applyFilter(recenter) {
     const p = sel.value;
     let shown = 0;
@@ -98,10 +98,19 @@
       const { Map, InfoWindow } = await google.maps.importLibrary('maps');
       await google.maps.importLibrary('marker');
       map = new Map(document.getElementById('map'), {
-        center: HOME, zoom: 16,
+        center: HOME, zoom: 17,
         mapTypeControl: false, streetViewControl: false,
         zoomControl: true,
         zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }
+      });
+      const homeMarker = new google.maps.Marker({
+        position: HOME, map: map, title: 'チームシャイニー',
+        icon: { path: 0, scale: 11, fillColor: '#d93025', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2.5 },
+        zIndex: 999
+      });
+      homeMarker.addListener('click', () => {
+        infoWindow.setContent('<div class="iw"><b>チームシャイニー</b><br>特定非営利活動法人発達障がい者を支援する会<br>東京都千代田区神田佐久間河岸46-3 UFビル5</div>');
+        infoWindow.open(map, homeMarker);
       });
       hoverWindow = new InfoWindow({ disableAutoPan: true });
       infoWindow = new InfoWindow();
